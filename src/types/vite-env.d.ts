@@ -13,6 +13,7 @@ declare module 'firebase/firestore' {
     onSnapshot,
     writeBatch,
     getFirestore,
+    arrayUnion,
   } from '@firebase/firestore';
   export type {
     DocumentData,

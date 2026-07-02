@@ -89,14 +89,26 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-qp-primary flex flex-col relative overflow-hidden">
-      <div className="absolute top-10 left-10 text-6xl opacity-10 rotate-12 select-none">🦝</div>
-      <div className="absolute bottom-20 right-10 text-8xl opacity-10 -rotate-12 select-none">🎲</div>
-      <div className="absolute top-40 right-20 text-4xl opacity-10 rotate-45 select-none">🗳️</div>
+      {/* Floating particles */}
+      <div className="absolute inset-0 pointer-events-none overflow-hidden">
+        {Array.from({ length: 12 }).map((_, i) => (
+          <div
+            key={i}
+            className="absolute w-3 h-3 border-2 border-qp-contrast/20 rounded-sm"
+            style={{
+              left: `${Math.random() * 100}%`,
+              top: `${Math.random() * 100}%`,
+              animation: `particleFloat ${5 + Math.random() * 8}s ease-in-out ${Math.random() * 5}s infinite`,
+              transform: `rotate(${Math.random() * 360}deg)`,
+            }}
+          />
+        ))}
+      </div>
 
-      <div className="flex-1 flex flex-col items-center justify-center px-4">
-        <div className="text-center mb-8 relative z-10">
-          <Raccoon isDigging={false} size={100} />
-          <h1 className="text-6xl md:text-7xl font-black text-qp-text tracking-wider mb-3 drop-shadow-[3px_3px_0px_#000]">
+      <div className="flex-1 flex flex-col items-center justify-center px-4 relative z-10">
+        <div className="text-center mb-8">
+          <Raccoon pose="idle" size={120} />
+          <h1 className="text-6xl md:text-7xl font-black text-qp-text tracking-wider mb-3 animate-[neonFlicker_3s_ease-in-out_infinite]">
             ¿Quién Es?
           </h1>
           <p className="text-2xl md:text-3xl font-bold text-qp-contrast tracking-[0.3em] border-t-4 border-b-4 border-qp-text/20 py-2">
@@ -104,7 +116,7 @@ export default function Home() {
           </p>
         </div>
 
-        <div className={`${neoCard} p-8 w-full max-w-md relative z-10`}>
+        <div className={`${neoCard} p-8 w-full max-w-md`}>
           {!authProvider ? (
           <>
             <p className="text-qp-primary font-extrabold text-sm mb-4 tracking-wider text-center">ELIGE CÓMO ENTRAR</p>
@@ -112,7 +124,7 @@ export default function Home() {
             <button
               onClick={handleGoogleAuth}
               disabled={loading}
-              className="w-full bg-white border-4 border-black shadow-[4px_4px_0px_0px_#000] rounded-lg px-6 py-4 font-bold text-lg text-gray-700 hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition-all flex items-center justify-center gap-3 disabled:opacity-50 mb-4"
+              className="w-full bg-white border-4 border-black shadow-[4px_4px_0px_0px_#000] rounded-lg px-6 py-4 font-bold text-lg text-gray-700 hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition-all flex items-center justify-center gap-3 disabled:opacity-50 mb-4 hover:shadow-neo-glow-pink"
             >
               <svg className="w-6 h-6" viewBox="0 0 24 24">
                 <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/>
@@ -132,7 +144,7 @@ export default function Home() {
             <button
               onClick={handleAnonymousAuth}
               disabled={loading}
-              className={`${neoButtonYellow} w-full disabled:opacity-50 text-lg py-3`}
+              className={`${neoButtonYellow} w-full disabled:opacity-50 text-lg py-3 hover:shadow-neo-glow`}
             >
               🎭 Jugar sin cuenta
             </button>
@@ -142,9 +154,10 @@ export default function Home() {
             <div className="flex items-center gap-4 mb-2">
               <button
                 onClick={() => setShowAvatarPicker(!showAvatarPicker)}
-                className="w-14 h-14 rounded-full bg-qp-contrast flex items-center justify-center text-3xl border-4 border-black shadow-[3px_3px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none transition-all shrink-0 cursor-pointer"
+                className="w-14 h-14 rounded-full bg-qp-contrast flex items-center justify-center text-3xl border-4 border-black shadow-[3px_3px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none transition-all shrink-0 cursor-pointer hover:shadow-neo-glow"
+                style={{ transformStyle: 'preserve-3d', perspective: '500px' }}
               >
-                {avatar}
+                <span className="transform transition-transform duration-200 hover:scale-125">{avatar}</span>
               </button>
               <div className="flex-1 min-w-0">
                 <p className="text-qp-primary font-extrabold text-sm truncate">{displayName || 'Jugador anónimo'}</p>
@@ -162,21 +175,23 @@ export default function Home() {
             </div>
 
             {showAvatarPicker && (
-              <div className="mb-4 p-3 bg-qp-primary/5 border-2 border-qp-primary/10 rounded-xl animate-[fadeIn_0.2s_ease-out]">
+              <div className="mb-4 p-3 bg-qp-primary/5 border-2 border-qp-primary/10 rounded-xl animate-[slideDown_0.25s_ease-out]">
                 <p className="text-qp-primary font-extrabold text-[10px] tracking-wider mb-2 text-center">ELIGE TU AVATAR</p>
-                <div className="grid grid-cols-6 gap-2">
+                <div className="grid grid-cols-6 gap-2" style={{ perspective: '800px' }}>
                   {RoomService.DEFAULT_AVATARS.map(a => (
                     <button
                       key={a}
                       onClick={() => { setAvatar(a); setShowAvatarPicker(false); }}
                       className={`
                         w-full aspect-square rounded-lg flex items-center justify-center text-2xl
-                        border-2 border-black transition-all
+                        border-2 border-black transition-all duration-150
+                        hover:scale-110 hover:-translate-y-1
                         ${avatar === a
-                          ? 'bg-qp-contrast shadow-[2px_2px_0px_0px_#000] scale-110'
-                          : 'bg-white hover:bg-qp-contrast/20 shadow-[1px_1px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px]'
+                          ? 'bg-qp-contrast shadow-[2px_2px_0px_0px_#000] scale-110 ring-2 ring-qp-contrast'
+                          : 'bg-white hover:bg-qp-contrast/20 shadow-[1px_1px_0px_0px_#000] hover:shadow-[3px_3px_0px_0px_#000]'
                         }
                       `}
+                      style={{ transformStyle: 'preserve-3d' }}
                     >
                       {a}
                     </button>
@@ -192,7 +207,7 @@ export default function Home() {
               onChange={e => { setNickname(e.target.value); setError(''); }}
               placeholder={authProvider === 'anonymous' ? 'Escribe tu apodo...' : displayName}
               maxLength={20}
-              className="w-full border-4 border-black rounded-lg p-3 mb-6 text-qp-primary font-bold text-lg focus:outline-none focus:shadow-neo-sm bg-gray-50"
+              className="w-full border-4 border-black rounded-lg p-3 mb-6 text-qp-primary font-bold text-lg focus:outline-none focus:shadow-[0_0_0_2px_#CCFF00,4px_4px_0px_0px_#000] bg-gray-50 transition-shadow"
             />
 
             <button
@@ -216,7 +231,7 @@ export default function Home() {
               onChange={e => { setRoomCode(e.target.value.replace(/\D/g, '').slice(0, 4)); setError(''); }}
               placeholder="1234"
               maxLength={4}
-              className="w-full border-4 border-black rounded-lg p-3 mb-4 text-qp-primary text-center text-3xl tracking-[0.8em] font-black focus:outline-none focus:shadow-neo-sm bg-gray-50"
+              className="w-full border-4 border-black rounded-lg p-3 mb-4 text-qp-primary text-center text-3xl tracking-[0.8em] font-black focus:outline-none focus:shadow-[0_0_0_2px_#CCFF00,4px_4px_0px_0px_#000] bg-gray-50 transition-shadow"
             />
             <button
               onClick={handleJoin}
@@ -229,7 +244,7 @@ export default function Home() {
         )}
 
         {error && (
-          <div className="mt-4 bg-red-50 border-4 border-red-500 shadow-[4px_4px_0px_0px_#ef4444] rounded-xl p-4 text-left">
+          <div className="mt-4 bg-red-50 border-4 border-red-500 shadow-[4px_4px_0px_0px_#ef4444] rounded-xl p-4 text-left animate-[shakeReveal_0.4s_ease-in-out]">
             <div className="flex items-start gap-3">
               <span className="text-2xl shrink-0">⚠️</span>
               <div className="flex-1 min-w-0">
@@ -241,7 +256,7 @@ export default function Home() {
         )}
       </div>
 
-        <footer className="mt-8 text-qp-text/30 text-xs font-bold tracking-widest relative z-10">
+        <footer className="mt-8 text-qp-text/30 text-xs font-bold tracking-widest">
           FP GAMES STUDIO
         </footer>
       </div>

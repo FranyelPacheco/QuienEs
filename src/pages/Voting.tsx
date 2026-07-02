@@ -1,9 +1,9 @@
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { neoCard, neoButtonPink, neoButtonOutline } from '../config/constants';
 import { GameService } from '../services/gameService';
 import { RoomService } from '../services/roomService';
-import { Player } from '../types';
+import { Player, Vote } from '../types';
 
 export default function Voting() {
   const { roomCode } = useParams<{ roomCode: string }>();
@@ -24,8 +24,10 @@ export default function Voting() {
   const [timeLeft, setTimeLeft] = useState(30);
   const [votingTimeout, setVotingTimeout] = useState(30);
   const [timerStarted, setTimerStarted] = useState(false);
+  const [voteCount, setVoteCount] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const hasVotedRef = useRef(false);
+  const countingTriggeredRef = useRef(false);
 
   hasVotedRef.current = hasVoted;
 
@@ -55,7 +57,9 @@ export default function Voting() {
         }
 
         if (room.status === 'counting' || room.status === 'results') {
-          navigate(`/results/${roomCode}`, { state: { playerName, roomId: room.id, playerId: statePlayerId } });
+          navigate(`/results/${roomCode}`, {
+            state: { playerName, roomId: room.id, playerId: statePlayerId }
+          });
         }
       },
       err => setFireError(err.message)
@@ -85,6 +89,27 @@ export default function Voting() {
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [timerStarted, roomCode, roomId]);
+
+  // subscribe to votes for early skip when all have voted
+  useEffect(() => {
+    if (!roomId || totalPlayers === 0) return;
+
+    const unsubVotes = GameService.subscribeVotes(
+      roomId,
+      (votes: Vote[]) => {
+        setVoteCount(votes.length);
+        if (votes.length >= totalPlayers && timeLeft > 0 && !countingTriggeredRef.current) {
+          countingTriggeredRef.current = true;
+          if (roomCode) {
+            RoomService.updateRoomStatus(roomCode, 'counting').catch(() => {});
+          }
+        }
+      },
+      err => setFireError(err.message)
+    );
+
+    return () => unsubVotes();
+  }, [roomId, totalPlayers, timeLeft, roomCode]);
 
   useEffect(() => {
     if (!roomId) return;
@@ -139,6 +164,8 @@ export default function Voting() {
   const seconds = timeLeft % 60;
   const timerProgress = votingTimeout > 0 ? (timeLeft / votingTimeout) * 100 : 0;
   const isUrgent = timeLeft <= 10 && timeLeft > 0;
+  const circumference = 2 * Math.PI * 40;
+  const dashOffset = circumference * (1 - timerProgress / 100);
 
   return (
     <div className="min-h-screen bg-qp-primary flex flex-col p-4">
@@ -149,27 +176,43 @@ export default function Voting() {
         </div>
       )}
 
-      {/* CRONÓMETRO */}
-      <div className={`${neoCard} p-4 mb-4 text-center ${isUrgent ? 'border-qp-emphasis bg-red-50 animate-[crownPulse_1s_ease-in-out_infinite]' : ''}`}>
-        <p className="text-[10px] font-extrabold text-qp-primary tracking-[0.3em] mb-1">
-          {hasVoted ? 'ESPERANDO A LOS DEMÁS' : timeLeft <= 0 ? 'TIEMPO AGOTADO' : 'TIEMPO RESTANTE'}
-        </p>
-        <p className={`text-5xl font-black tabular-nums ${isUrgent ? 'text-qp-emphasis' : 'text-qp-primary'}`}>
-          {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
-        </p>
-        <div className="w-full h-2 bg-gray-200 rounded-full mt-2 overflow-hidden">
-          <div
-            className={`h-full rounded-full transition-all duration-1000 ${isUrgent ? 'bg-qp-emphasis' : 'bg-qp-contrast'}`}
-            style={{ width: `${timerProgress}%` }}
-          />
+      {/* CIRCULAR TIMER */}
+      <div className="flex items-center justify-center mb-4">
+        <div className={`${neoCard} p-4 w-full max-w-xs text-center relative ${isUrgent ? 'animate-[countdownPulse_0.5s_ease-in-out_infinite] border-qp-emphasis' : ''}`}>
+          <svg className="w-24 h-24 mx-auto mb-2 -rotate-90" viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="40" fill="none" stroke="#e5e7eb" strokeWidth="8" />
+            <circle
+              cx="50" cy="50" r="40"
+              fill="none"
+              stroke={isUrgent ? '#FF2A7A' : '#CCFF00'}
+              strokeWidth="8"
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={dashOffset}
+              className="transition-all duration-1000"
+            />
+          </svg>
+          <p className="text-[10px] font-extrabold text-qp-primary tracking-[0.3em]">
+            {hasVoted ? 'ESPERANDO A LOS DEMÁS' : timeLeft <= 0 ? 'TIEMPO AGOTADO' : 'TIEMPO RESTANTE'}
+          </p>
+          <p className={`text-4xl font-black tabular-nums ${isUrgent ? 'text-qp-emphasis animate-[countdownPulse_1s_ease-in-out_infinite]' : 'text-qp-primary'}`}>
+            {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
+          </p>
+          <div className="w-full h-1.5 bg-gray-200 rounded-full mt-2 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-1000 ${isUrgent ? 'bg-qp-emphasis animate-[progressGlow_0.8s_ease-in-out_infinite]' : 'bg-qp-contrast'}`}
+              style={{ width: `${timerProgress}%` }}
+            />
+          </div>
         </div>
       </div>
 
       {hasVoted && (
-        <div className="bg-qp-contrast border-4 border-black shadow-[4px_4px_0px_0px_#000] p-4 text-center mb-4 rounded-xl">
-          <p className="text-qp-primary font-extrabold text-lg">
-            ✓ Voto enviado en secreto
-          </p>
+        <div className="bg-qp-contrast border-4 border-black shadow-[4px_4px_0px_0px_#000] p-4 text-center mb-4 rounded-xl animate-[scaleIn_0.3s_ease-out]">
+          <svg className="w-8 h-8 mx-auto mb-2" viewBox="0 0 24 24" fill="none" stroke="#2B1B3D" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="20 6 9 17 4 12" strokeDasharray="50" strokeDashoffset="0" style={{ animation: 'checkDraw 0.4s ease-out forwards' }} />
+          </svg>
+          <p className="text-qp-primary font-extrabold text-lg">Voto enviado en secreto</p>
           <p className="text-qp-primary/60 text-sm mt-1">Nadie sabrá quién elegiste</p>
         </div>
       )}
@@ -183,25 +226,26 @@ export default function Voting() {
         {timeLeft <= 0
           ? '¡Tiempo agotado! Procesando votos...'
           : hasVoted
-            ? 'Esperando a los demás jugadores...'
+            ? `Esperando a los demás jugadores... (${voteCount}/${totalPlayers} votos)`
             : 'Toca un jugador para votar. Tu voto es 100% anónimo.'}
       </p>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 flex-1 content-start">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 flex-1 content-start" style={{ perspective: '1000px' }}>
         {players.map(p => (
           <button
             key={p.id}
             onClick={() => openVoteModal(p)}
             disabled={hasVoted || isLoading || timeLeft <= 0}
-            className={`${neoCard} p-5 text-center transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] disabled:cursor-not-allowed ${
+            style={{ transformStyle: 'preserve-3d' }}
+            className={`${neoCard} p-5 text-center transition-all duration-200 hover:scale-[1.03] hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_#000] disabled:cursor-not-allowed ${
               selectedId === p.id
-                ? 'bg-qp-contrast/20 border-qp-contrast ring-2 ring-qp-contrast/30'
+                ? 'bg-qp-contrast/20 border-qp-contrast ring-2 ring-qp-contrast/40 shadow-neo-glow'
                 : hasVoted || timeLeft <= 0
                 ? 'opacity-40'
                 : ''
             }`}
           >
-            <div className="text-4xl mb-2">{p.avatar}</div>
+            <div className="text-4xl mb-2 transition-transform duration-200 hover:scale-125">{p.avatar}</div>
             <p className="text-sm font-bold text-qp-primary truncate">{p.name}</p>
             {p.isHost && (
               <span className="inline-block mt-2 bg-qp-emphasis text-white text-[10px] font-extrabold px-2 py-0.5 rounded tracking-wider">
@@ -219,8 +263,10 @@ export default function Voting() {
 
       {showModal && pendingVote && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
-          <div className={`${neoCard} p-8 w-full max-w-sm text-center animate-[scaleIn_0.2s_ease-out]`}>
-            <div className="text-6xl mb-4">{pendingVote.avatar}</div>
+          <div className={`${neoCard} p-8 w-full max-w-sm text-center animate-[tiltIn_0.3s_ease-out]`}
+            style={{ perspective: '800px', transformStyle: 'preserve-3d' }}
+          >
+            <div className="text-6xl mb-4 animate-bounce">{pendingVote.avatar}</div>
             <h3 className="text-xl font-black text-qp-primary mb-2">¿Votar por este jugador?</h3>
             <p className="text-qp-primary/60 mb-6">
               Vas a votar por <span className="font-extrabold">{pendingVote.name}</span>.

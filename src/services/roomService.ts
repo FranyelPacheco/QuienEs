@@ -1,6 +1,6 @@
 import { db, auth, ROOMS_COLLECTION, PLAYERS_COLLECTION, VOTES_COLLECTION } from '../config/firebase';
 import {
-  collection, doc, setDoc, getDoc, getDocs, query, where, updateDoc, onSnapshot, writeBatch,
+  collection, doc, setDoc, getDoc, getDocs, query, where, updateDoc, onSnapshot, writeBatch, arrayUnion,
 } from 'firebase/firestore';
 import {
   signInAnonymously, signInWithPopup, GoogleAuthProvider, signOut as fbSignOut,
@@ -97,6 +97,7 @@ export class RoomService {
       createdAt: new Date(),
       selectedCategory: 'random',
       votingTimeout: 30,
+      skipVotes: [],
     };
 
     try {
@@ -113,6 +114,7 @@ export class RoomService {
       avatar,
       isHost: true,
       roomId,
+      wantsSkip: false,
       authProvider: 'google' as const,
     };
 
@@ -157,6 +159,7 @@ export class RoomService {
       avatar,
       isHost: false,
       roomId,
+      wantsSkip: false,
       authProvider: 'google' as const,
     };
 
@@ -190,6 +193,7 @@ export class RoomService {
         currentQuestion: question,
         votingStartedAt: Date.now(),
         status: 'voting',
+        skipVotes: [],
       });
       return question;
     } catch (e: any) {
@@ -224,6 +228,16 @@ export class RoomService {
     if (!snapshot.empty) {
       await updateDoc(snapshot.docs[0].ref, { status });
     }
+  }
+
+  static async updateRoomField(roomId: string, fields: Record<string, unknown>): Promise<void> {
+    await updateDoc(doc(db, ROOMS_COLLECTION, roomId), fields);
+  }
+
+  static async addSkipVote(roomId: string, playerId: string): Promise<void> {
+    await updateDoc(doc(db, ROOMS_COLLECTION, roomId), {
+      skipVotes: arrayUnion(playerId),
+    });
   }
 
   static async resetRound(roomId: string, roomCode: string): Promise<void> {
@@ -261,6 +275,7 @@ export class RoomService {
       votingStartedAt: Date.now(),
       status: 'voting',
       skipNextRound: false,
+      skipVotes: [],
     });
   }
 

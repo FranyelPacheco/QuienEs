@@ -120,7 +120,7 @@ export default function Lobby() {
       <div className="flex-1 flex flex-col items-center px-4 py-6 overflow-y-auto min-h-0">
         <div className="text-center mb-4 shrink-0">
           <p className="text-xs font-bold text-qp-text/40 tracking-[0.3em] mb-2">CÓDIGO DE SALA</p>
-          <div className={`${neoCard} py-4 px-10 inline-block`}>
+          <div className={`${neoCard} py-4 px-10 inline-block animate-[glowPulse_3s_ease-in-out_infinite]`}>
             <p className="text-5xl md:text-6xl font-black text-qp-contrast tracking-[0.4em]">
               {roomCode}
             </p>
@@ -138,15 +138,16 @@ export default function Lobby() {
             </div>
           </div>
 
-          <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 mb-4 shrink-0">
+          <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 mb-4 shrink-0" style={{ perspective: '800px' }}>
             {players.map(p => (
               <div
                 key={p.id}
-                className={`${neoCard} p-3 text-center transition-all ${
-                  p.id === myPlayerId ? 'ring-3 ring-qp-contrast/50' : ''
+                className={`${neoCard} p-3 text-center transition-all duration-200 hover:scale-105 hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_#000] ${
+                  p.id === myPlayerId ? 'ring-2 ring-qp-contrast shadow-neo-glow' : ''
                 }`}
+                style={{ transformStyle: 'preserve-3d' }}
               >
-                <div className="text-3xl mb-1">{p.avatar}</div>
+                <div className="text-3xl mb-1 transition-transform duration-200 hover:scale-125">{p.avatar}</div>
                 <p className="text-xs font-bold text-qp-primary truncate">{p.name}</p>
                 {p.isHost && (
                   <span className="inline-block mt-1 bg-qp-emphasis text-white text-[8px] font-extrabold px-1.5 py-0.5 rounded tracking-wider">
@@ -177,9 +178,9 @@ export default function Lobby() {
                       onClick={() => setSelectedCategory('random')}
                       className={`
                         border-3 border-black rounded-lg px-3 py-2.5 text-center transition-all font-bold text-sm
-                        hover:translate-x-[1px] hover:translate-y-[1px]
+                        hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#000]
                         ${selectedCategory === 'random'
-                          ? 'bg-qp-contrast text-qp-primary shadow-[3px_3px_0px_0px_#000]'
+                          ? 'bg-qp-contrast text-qp-primary shadow-[3px_3px_0px_0px_#000] scale-105'
                           : 'bg-white text-qp-primary shadow-[2px_2px_0px_0px_#000]'
                         }
                       `}
@@ -193,9 +194,9 @@ export default function Lobby() {
                         onClick={() => setSelectedCategory(cat.id)}
                         className={`
                           border-3 border-black rounded-lg px-3 py-2.5 text-center transition-all font-bold text-sm
-                          hover:translate-x-[1px] hover:translate-y-[1px]
+                          hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#000]
                           ${selectedCategory === cat.id
-                            ? 'bg-qp-contrast text-qp-primary shadow-[3px_3px_0px_0px_#000]'
+                            ? 'bg-qp-contrast text-qp-primary shadow-[3px_3px_0px_0px_#000] scale-105'
                             : 'bg-white text-qp-primary shadow-[2px_2px_0px_0px_#000]'
                           }
                         `}
@@ -219,9 +220,9 @@ export default function Lobby() {
                         onClick={() => setVotingTimeout(opt.value)}
                         className={`
                           border-3 border-black rounded-lg py-2.5 text-center transition-all
-                          hover:translate-x-[1px] hover:translate-y-[1px]
+                          hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#000]
                           ${votingTimeout === opt.value
-                            ? 'bg-qp-contrast text-qp-primary shadow-[3px_3px_0px_0px_#000]'
+                            ? 'bg-qp-contrast text-qp-primary shadow-[3px_3px_0px_0px_#000] scale-105'
                             : 'bg-white text-qp-primary shadow-[2px_2px_0px_0px_#000]'
                           }
                         `}
@@ -249,7 +250,7 @@ export default function Lobby() {
               </button>
             </div>
           ) : (
-            <div className={`${neoCard} p-8 text-center`}>
+            <div className={`${neoCard} p-8 text-center animate-[tiltIn_0.5s_ease-out]`}>
               <p className="text-qp-primary/70 mb-4 font-medium">
                 Esperando que el anfitrión inicie la partida...
               </p>

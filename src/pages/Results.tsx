@@ -23,6 +23,7 @@ export default function Results() {
   const [question, setQuestion] = useState('');
   const [roomId, setRoomId] = useState(stateRoomId ?? '');
   const [isRevealing, setIsRevealing] = useState(true);
+  const [isShaking, setIsShaking] = useState(false);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -61,6 +62,10 @@ export default function Results() {
 
       for (let i = 0; i < processedVotes.length; i++) {
         if (!mountedRef.current) return;
+
+        setIsShaking(true);
+        await sleep(300);
+        setIsShaking(false);
 
         setIsDigging(true);
         await sleep(800);
@@ -102,7 +107,7 @@ export default function Results() {
   return (
     <div className="min-h-screen bg-qp-primary flex flex-col items-center p-4">
       <div className="text-center my-6">
-        <Raccoon isDigging={isDigging} size={90} />
+        <Raccoon pose={isDigging ? 'digging' : isRevealing ? 'idle' : 'celebrating'} size={90} />
         <p className="text-2xl font-black text-qp-contrast tracking-[0.3em] mt-2">ESCRUTINIO</p>
         {question && (
           <p className="text-sm text-qp-text/50 mt-2 max-w-md">"{question}"</p>
@@ -110,15 +115,17 @@ export default function Results() {
       </div>
 
       <div className="text-center mb-4">
-        <span className="text-qp-contrast font-extrabold text-4xl">{revealedCount}</span>
-        <span className="text-qp-text/40 font-bold text-lg"> / {processedVotes.length}</span>
+        <div className={`inline-flex items-center gap-2 ${isShaking ? 'animate-[shakeReveal_0.3s_ease-in-out]' : ''}`}>
+          <span className="text-qp-contrast font-extrabold text-4xl tabular-nums">{revealedCount}</span>
+          <span className="text-qp-text/40 font-bold text-lg">/{processedVotes.length}</span>
+        </div>
         <p className="text-xs text-qp-text/40 tracking-wider">VOTOS REVELADOS</p>
       </div>
 
       {revealedCount === 0 && processedVotes.length > 0 && (
         <div className="flex-1 flex flex-col items-center justify-center">
-          <div className={`${neoCard} p-8 w-full max-w-sm text-center mb-6 animate-[fadeIn_0.5s_ease-out]`}>
-            <div className="text-6xl mb-4">🗳️</div>
+          <div className={`${neoCard} p-8 w-full max-w-sm text-center animate-[scaleIn_0.5s_ease-out]`}>
+            <div className="text-6xl mb-4 animate-bounce">🗳️</div>
             <p className="text-qp-primary font-extrabold text-lg mb-2">Preparando urna...</p>
             <p className="text-qp-primary/60 text-sm">{processedVotes.length} votos por revelar</p>
           </div>
@@ -126,15 +133,16 @@ export default function Results() {
       )}
 
       {lastRevealed && revealedCount > 0 && (
-        <div className="w-full max-w-sm mb-6">
+        <div className="w-full max-w-sm mb-6" style={{ perspective: '600px' }}>
           <div
             key={revealedCount}
-            className={`${neoCard} p-8 text-center border-4 border-qp-contrast bg-qp-contrast animate-[scaleIn_0.4s_ease-out]`}
+            className={`${neoCard} p-8 text-center border-4 border-qp-contrast bg-qp-contrast animate-[paperSlide_0.6s_ease-out]`}
+            style={{ transformStyle: 'preserve-3d' }}
           >
             <p className="text-sm font-black text-qp-primary tracking-[0.3em] mb-3">
               VOTO #{lastRevealed.order}
             </p>
-            <div className="text-7xl mb-3 animate-[scaleIn_0.4s_ease-out]">
+            <div className="text-7xl mb-3 animate-[scaleIn_0.5s_ease-out]">
               {lastRevealed.targetPlayer.avatar}
             </div>
             <p className="text-3xl font-black text-qp-primary mb-1">
@@ -151,11 +159,11 @@ export default function Results() {
             <div
               key={vote.order}
               className="bg-white/5 border-2 border-qp-text/10 rounded-lg px-4 py-3 flex items-center gap-3 transition-all duration-300"
-              style={{ opacity: 1 - i * 0.15 }}
+              style={{ opacity: Math.max(0.2, 1 - i * 0.15) }}
             >
               <span className="text-qp-contrast font-extrabold text-xs w-8">#{vote.order}</span>
               <span className="text-2xl">{vote.targetPlayer.avatar}</span>
-              <span className="text-sm font-bold text-qp-text/70 flex-1">{vote.targetPlayer.name}</span>
+              <span className="text-sm font-bold text-qp-text/70 flex-1 truncate">{vote.targetPlayer.name}</span>
             </div>
           ))}
         </div>
@@ -163,7 +171,7 @@ export default function Results() {
 
       {!isRevealing && (
         <div className="flex flex-col items-center gap-4 animate-[fadeIn_0.5s_ease-out] mt-auto pb-6">
-          <div className="bg-qp-contrast/20 border-2 border-qp-contrast/30 rounded-xl px-6 py-3">
+          <div className="bg-qp-contrast/20 border-2 border-qp-contrast/30 rounded-xl px-6 py-3 animate-[glowPulse_2s_ease-in-out_infinite]">
             <p className="text-qp-contrast font-extrabold text-lg">
               ✅ ¡Escrutinio completo!
             </p>
@@ -172,7 +180,7 @@ export default function Results() {
             onClick={() => navigate(`/podium/${roomCode}`, {
               state: { playerName, roomId, playerId: statePlayerId }
             })}
-            className={`${neoButtonYellow} w-full max-w-sm text-xl py-5`}
+            className={`${neoButtonYellow} w-full max-w-sm text-xl py-5 hover:shadow-neo-glow`}
           >
             🏆 Ver Podio
           </button>

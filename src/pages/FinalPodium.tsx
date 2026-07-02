@@ -1,8 +1,8 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db, ROOMS_COLLECTION } from '../config/firebase';
-import { neoCard, neoButtonPink, neoButtonOutline, neoButtonYellow } from '../config/constants';
+import { neoCard, neoButtonOutline, neoButtonYellow, neoButtonPink } from '../config/constants';
 import { GameService } from '../services/gameService';
 import { RoomService } from '../services/roomService';
 import { ScrutinyService } from '../services/scrutinyService';
@@ -14,20 +14,70 @@ interface PodiumEntry {
   votes: number;
 }
 
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  rotation: number;
+  rotationSpeed: number;
+  opacity: number;
+  life: number;
+  decay: number;
+  shape: 'rect' | 'circle';
+}
+
 const CONFETTI_COLORS = ['#FF2A7A', '#CCFF00', '#F5F5F5', '#FF6B35', '#8B5CF6', '#06D6A0'];
 
-function ConfettiParticle({ color, delay, left }: { color: string; delay: number; left: number }) {
-  return (
-    <div
-      className="absolute w-2 h-2 rounded-full opacity-80 pointer-events-none"
-      style={{
-        backgroundColor: color,
-        left: `${left}%`,
-        top: '-10px',
-        animation: `confettiFall ${2 + Math.random() * 3}s ease-in ${delay}s infinite`,
-      }}
-    />
-  );
+function createParticles(count: number, width: number, height: number): Particle[] {
+  return Array.from({ length: count }, () => ({
+    x: width * (0.2 + Math.random() * 0.6),
+    y: height * (0.1 + Math.random() * 0.3),
+    vx: (Math.random() - 0.5) * 12,
+    vy: -(Math.random() * 8 + 4),
+    size: 4 + Math.random() * 8,
+    color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+    rotation: Math.random() * 360,
+    rotationSpeed: (Math.random() - 0.5) * 10,
+    opacity: 1,
+    life: 1,
+    decay: 0.003 + Math.random() * 0.005,
+    shape: Math.random() > 0.5 ? 'rect' : 'circle',
+  }));
+}
+
+function drawConfetti(ctx: CanvasRenderingContext2D, particles: Particle[], width: number, height: number) {
+  ctx.clearRect(0, 0, width, height);
+
+  for (const p of particles) {
+    if (p.life <= 0) continue;
+
+    p.x += p.vx;
+    p.vy += 0.15;
+    p.y += p.vy;
+    p.rotation += p.rotationSpeed;
+    p.life -= p.decay;
+    p.opacity = Math.max(0, p.life);
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate((p.rotation * Math.PI) / 180);
+    ctx.globalAlpha = p.opacity;
+
+    if (p.shape === 'rect') {
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+      ctx.fillStyle = p.color;
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
 }
 
 export default function FinalPodium() {
@@ -42,8 +92,53 @@ export default function FinalPodium() {
   const [showCrown, setShowCrown] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [countdown, setCountdown] = useState(10);
+  const [skipVotes, setSkipVotes] = useState<string[]>([]);
+  const [totalPlayerCount, setTotalPlayerCount] = useState(0);
+  const [isSkipping, setIsSkipping] = useState(false);
   const mountedRef = useRef(true);
   const nextRoundCalledRef = useRef(false);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const particlesRef = useRef<Particle[]>([]);
+  const animFrameRef = useRef<number>(0);
+
+  // Canvas confetti loop
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const resize = () => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    particlesRef.current = createParticles(80, canvas.width, canvas.height);
+
+    const loop = () => {
+      if (!canvas || !ctx) return;
+      const w = canvas.width;
+      const h = canvas.height;
+      drawConfetti(ctx, particlesRef.current, w, h);
+
+      const alive = particlesRef.current.filter(p => p.life > 0);
+      if (alive.length < 20) {
+        particlesRef.current.push(
+          ...createParticles(10, w, h)
+        );
+      }
+
+      animFrameRef.current = requestAnimationFrame(loop);
+    };
+
+    loop();
+    return () => {
+      window.removeEventListener('resize', resize);
+      cancelAnimationFrame(animFrameRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -57,10 +152,7 @@ export default function FinalPodium() {
       if (!room || !mountedRef.current) return;
       setRoomId(room.id);
       setIsHost(room.hostId === statePlayerId);
-
-      if (room.skipNextRound === true) {
-        setCountdown(0);
-      }
+      setSkipVotes(room.skipVotes ?? []);
 
       if (room.status === 'voting' || room.status === 'question') {
         navigate(`/voting/${roomCode}`, {
@@ -72,6 +164,17 @@ export default function FinalPodium() {
     return () => unsub();
   }, [roomCode, navigate, playerName, statePlayerId]);
 
+  // Subscribe to players to know total count for skip
+  useEffect(() => {
+    if (!roomId) return;
+    const unsub = RoomService.subscribePlayers(
+      roomId,
+      list => { setTotalPlayerCount(list.length); },
+      () => {}
+    );
+    return () => unsub();
+  }, [roomId]);
+
   useEffect(() => {
     if (!roomCode) return;
 
@@ -80,6 +183,7 @@ export default function FinalPodium() {
       if (!room || !mountedRef.current) return;
       setRoomId(room.id);
       setIsHost(room.hostId === statePlayerId);
+      setSkipVotes(room.skipVotes ?? []);
 
       const votes: Vote[] = await GameService.getVotes(room.id);
       const allPlayers = await RoomService.getPlayers(room.id);
@@ -91,12 +195,14 @@ export default function FinalPodium() {
         .slice(0, 3);
       if (!mountedRef.current) return;
       setPodium(entries);
+      setTotalPlayerCount(allPlayers.length);
       setTimeout(() => { if (mountedRef.current) setShowCrown(true); }, 600);
     };
 
     load();
   }, [roomCode, statePlayerId]);
 
+  // Countdown
   useEffect(() => {
     if (countdown <= 0 || isResetting) return;
     const timer = setInterval(() => {
@@ -111,6 +217,13 @@ export default function FinalPodium() {
     return () => clearInterval(timer);
   }, [countdown, isResetting]);
 
+  // Auto skip when all players have voted to skip
+  useEffect(() => {
+    if (totalPlayerCount === 0 || skipVotes.length < totalPlayerCount) return;
+    setCountdown(0);
+  }, [skipVotes.length, totalPlayerCount]);
+
+  // Host triggers next round
   useEffect(() => {
     if (countdown > 0 || isResetting || !roomCode || !roomId) return;
     if (!isHost) return;
@@ -131,53 +244,52 @@ export default function FinalPodium() {
   }, [countdown, isResetting, roomCode, roomId, isHost]);
 
   const handleSkip = async () => {
-    if (!roomId) return;
+    if (!roomId || isSkipping) return;
+    setIsSkipping(true);
     try {
-      await updateDoc(doc(db, ROOMS_COLLECTION, roomId), { skipNextRound: true });
+      await RoomService.addSkipVote(roomId, statePlayerId ?? '');
     } catch (e) {
       console.error('Error skipping:', e);
+    } finally {
+      setIsSkipping(false);
     }
   };
 
-  const podiumHeights = ['min-h-[260px]', 'min-h-[200px]', 'min-h-[170px]'];
+  const podiumHeights = ['min-h-[280px]', 'min-h-[210px]', 'min-h-[170px]'];
   const podiumBgs = ['bg-qp-contrast', 'bg-gray-300', 'bg-amber-600'];
   const podiumOrder = [1, 0, 2];
   const rankEmoji = ['🥇', '🥈', '🥉'];
-  const rankLabels = ['1er LUGAR', '2do LUGAR', '3er LUGAR'];
-
-  const particles = Array.from({ length: 40 }, (_, i) => ({
-    color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
-    delay: Math.random() * 2,
-    left: Math.random() * 100,
-  }));
 
   return (
     <div className="min-h-screen bg-qp-primary flex flex-col items-center p-4 relative overflow-hidden">
-      <div className="fixed inset-0 pointer-events-none z-10">
-        {particles.map((p, i) => (
-          <ConfettiParticle key={i} {...p} />
-        ))}
-      </div>
+      {/* Canvas confetti */}
+      <canvas
+        ref={canvasRef}
+        className="fixed inset-0 pointer-events-none z-10"
+        style={{ width: '100vw', height: '100vh' }}
+      />
 
       <div className="text-center my-6 relative z-20">
-        <Raccoon isDigging={false} size={80} />
+        <Raccoon pose="celebrating" size={80} />
         <p className="text-2xl font-black text-qp-contrast tracking-[0.3em] mt-2">PODIO FINAL</p>
       </div>
 
+      {/* Winner - 3D card */}
       {podium.length > 0 && showCrown && (
-        <div className="relative z-20 w-full max-w-lg mb-6 animate-[scaleIn_0.6s_ease-out]">
+        <div className="relative z-20 w-full max-w-lg mb-6" style={{ perspective: '1000px', transformStyle: 'preserve-3d' }}>
           <div
             className={`
               ${neoCard} p-8 text-center
-              border-4 border-qp-contrast
-              bg-qp-contrast
-              transition-all
+              border-4 border-qp-contrast bg-qp-contrast
               ${showCrown ? 'animate-[crownPulse_2s_ease-in-out_infinite]' : ''}
             `}
+            style={{ transformStyle: 'preserve-3d' }}
           >
-            <p className="text-3xl mb-3">👑 ¡EL PUEBLO HA HABLADO! 👑</p>
-            <div className="text-8xl mb-3">{podium[0].player.avatar}</div>
-            <p className="text-4xl font-black text-qp-primary mb-2">{podium[0].player.name}</p>
+            <p className="text-2xl md:text-3xl mb-3">👑 ¡EL PUEBLO HA HABLADO! 👑</p>
+            <div className="text-7xl md:text-8xl mb-3 animate-[scaleIn_0.6s_ease-out]">
+              {podium[0].player.avatar}
+            </div>
+            <p className="text-3xl md:text-4xl font-black text-qp-primary mb-2">{podium[0].player.name}</p>
             <p className="text-qp-primary/70 font-bold text-lg">
               {podium[0].votes} {podium[0].votes === 1 ? 'voto' : 'votos'}
             </p>
@@ -188,8 +300,9 @@ export default function FinalPodium() {
         </div>
       )}
 
+      {/* 3D Podium for 2nd & 3rd */}
       {podium.length > 1 && (
-        <div className="relative z-20 w-full max-w-lg flex items-end gap-3 mb-6">
+        <div className="relative z-20 w-full max-w-lg flex items-end gap-3 mb-6" style={{ perspective: '800px', transformStyle: 'preserve-3d' }}>
           {podiumOrder.slice(1).map((podIdx, displayIdx) => {
             const entry = podium[podIdx];
             if (!entry) return null;
@@ -198,17 +311,21 @@ export default function FinalPodium() {
                 key={entry.player.id}
                 className={`
                   flex-1 ${podiumBgs[podIdx]} ${podiumHeights[podIdx]}
-                  border-4 border-black shadow-[4px_4px_0px_0px_#000] rounded-xl
+                  border-4 border-black shadow-[6px_6px_0px_0px_#000] rounded-xl
                   flex flex-col items-center justify-end p-4
                   transition-all duration-500
-                  hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000]
-                  animate-[slideUp_0.5s_ease-out]
+                  hover:-translate-y-2 hover:shadow-[8px_8px_0px_0px_#000]
+                  animate-[slideUp_0.6s_ease-out]
                 `}
-                style={{ animationDelay: `${0.3 + displayIdx * 0.2}s` }}
+                style={{
+                  animationDelay: `${0.3 + displayIdx * 0.2}s`,
+                  transformStyle: 'preserve-3d',
+                  transform: `rotateX(2deg)`,
+                }}
               >
                 <span className="text-3xl mb-2">{rankEmoji[podIdx]}</span>
-                <span className="text-3xl">{entry.player.avatar}</span>
-                <span className={`text-sm font-extrabold mt-1 ${podIdx === 0 ? 'text-qp-primary' : 'text-qp-primary/80'}`}>
+                <span className="text-2xl md:text-3xl">{entry.player.avatar}</span>
+                <span className={`text-sm font-extrabold mt-1 text-center ${podIdx === 0 ? 'text-qp-primary' : 'text-qp-primary/80'}`}>
                   {entry.player.name}
                 </span>
                 <span className={`text-xs font-bold mt-1 ${podIdx === 0 ? 'text-qp-primary/80' : 'text-qp-primary/60'}`}>
@@ -220,14 +337,35 @@ export default function FinalPodium() {
         </div>
       )}
 
+      {/* Collective skip bar */}
+      {totalPlayerCount > 0 && (
+        <div className="relative z-20 w-full max-w-lg mb-2">
+          <div className="bg-white/5 border-2 border-qp-text/10 rounded-lg px-4 py-2">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[10px] font-extrabold text-qp-text/40 tracking-wider">SALTAR ESPERA</span>
+              <span className="text-[10px] font-bold text-qp-contrast">{skipVotes.length}/{totalPlayerCount}</span>
+            </div>
+            <div className="w-full h-1.5 bg-gray-700 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-qp-contrast rounded-full transition-all duration-500"
+                style={{ width: `${(skipVotes.length / totalPlayerCount) * 100}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Countdown */}
       {countdown > 0 && (
         <div className="relative z-20 w-full max-w-lg mb-4">
-          <div className={`${neoCard} p-4 text-center`}>
+          <div className={`${neoCard} p-4 text-center ${countdown <= 3 ? 'animate-[countdownPulse_0.5s_ease-in-out_infinite] border-qp-emphasis' : ''}`}>
             <p className="text-xs font-extrabold text-qp-primary tracking-[0.2em] mb-1">PRÓXIMA RONDA EN</p>
-            <p className="text-5xl font-black text-qp-contrast tabular-nums">{countdown}</p>
+            <p className={`text-5xl font-black tabular-nums ${countdown <= 3 ? 'text-qp-emphasis' : 'text-qp-contrast'}`}>
+              {countdown}
+            </p>
             <div className="w-full h-2 bg-gray-200 rounded-full mt-2 overflow-hidden">
               <div
-                className="h-full bg-qp-contrast rounded-full transition-all duration-1000"
+                className={`h-full rounded-full transition-all duration-1000 ${countdown <= 3 ? 'bg-qp-emphasis animate-[progressGlow_0.5s_ease-in-out_infinite]' : 'bg-qp-contrast'}`}
                 style={{ width: `${(countdown / 10) * 100}%` }}
               />
             </div>
@@ -239,9 +377,10 @@ export default function FinalPodium() {
         {countdown > 0 && (
           <button
             onClick={handleSkip}
-            className={`${neoButtonYellow} w-full text-lg py-4`}
+            disabled={isSkipping}
+            className={`${neoButtonYellow} w-full text-lg py-4 disabled:opacity-50`}
           >
-            ⏭️ Saltar espera
+            {isSkipping ? 'Enviando...' : skipVotes.includes(statePlayerId ?? '') ? '✅ Solicitado' : '⏭️ Saltar espera'}
           </button>
         )}
         {isResetting && (

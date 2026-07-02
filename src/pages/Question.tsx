@@ -103,7 +103,7 @@ export default function Question() {
       )}
 
       <div className="text-center mb-4">
-        <Raccoon isDigging={isAdLoading} size={90} />
+        <Raccoon pose={isAdLoading ? 'digging' : 'idle'} size={90} />
         <p className="text-xs font-bold text-qp-contrast tracking-[0.4em] mt-2">DETECTIVE</p>
       </div>
 

@@ -6,6 +6,7 @@ export interface Player {
   avatar?: string;
   isHost: boolean;
   roomId: string;
+  wantsSkip?: boolean;
   authProvider?: 'anonymous' | 'google';
 }
 
@@ -20,6 +21,7 @@ export interface Room {
   votingTimeout?: number;
   votingStartedAt?: number;
   skipNextRound?: boolean;
+  skipVotes?: string[];
 }
 
 export interface Vote {
